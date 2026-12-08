@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import ast
 import os
+import traceback
 from doctest import ELLIPSIS, NORMALIZE_WHITESPACE
 
-from sympy.testing.runtests import SymPyOutputChecker, convert_to_native_paths
+from sympy.testing.runtests import PyTestReporter, SymPyOutputChecker, SymPyTests, convert_to_native_paths
 
 
 def test_convert_to_native_paths():
@@ -56,3 +58,60 @@ def test_sympy_output_checker_ellipsis():
     # With an ellipsis, visible floats must match exactly.
     assert not checker.check_output(
         'f(1.0, ..., 2.0)', 'f(1.000001, x, 2.0)', ELLIPSIS)
+
+
+def test_enhance_asserts_linenos():
+    tests = SymPyTests(PyTestReporter())
+
+    source = (
+        "def f():\n"
+        "    x = 1\n"
+        "    y = 2\n"
+        "    assert (\n"
+        "        x ==\n"
+        "        y\n"
+        "    )\n"
+        "    z = 3\n"
+        "    return z\n"
+    )
+    tree = tests._enhance_asserts(source)
+    func_def = tree.body[0]
+    assign_stmt = func_def.body[2]
+    assert_stmt = func_def.body[3]
+
+    assert isinstance(assign_stmt, ast.Assign)
+    assert isinstance(assert_stmt, ast.Assert)
+    assert assign_stmt.lineno == 4
+    assert assign_stmt.end_lineno == 7
+    assert assert_stmt.lineno == 4
+    assert assert_stmt.end_lineno == 7
+
+    ns: dict[str, object] = {}
+    exec(compile(tree, "<test_enhance_asserts>", "exec"), ns)
+    try:
+        ns["f"]()
+    except AssertionError as exc:
+        tb = traceback.extract_tb(exc.__traceback__)
+        assert tb[-1].lineno == 4
+        assert "1" in str(exc)
+        assert "==" in str(exc)
+        assert "2" in str(exc)
+    else:
+        raise AssertionError("Expected AssertionError")
+
+    operand_err_source = (
+        "def g():\n"
+        "    a = 1\n"
+        "    assert 1 // 0 == a\n"
+        "    return a\n"
+    )
+    err_tree = tests._enhance_asserts(operand_err_source)
+    err_ns: dict[str, object] = {}
+    exec(compile(err_tree, "<test_enhance_asserts_err>", "exec"), err_ns)
+    try:
+        err_ns["g"]()
+    except ZeroDivisionError as exc:
+        tb = traceback.extract_tb(exc.__traceback__)
+        assert tb[-1].lineno == 3
+    else:
+        raise AssertionError("Expected ZeroDivisionError")
