@@ -28,7 +28,7 @@ from sympy.utilities.iterables import iterable
 from sympy.matrices.dense import hessian
 
 
-def continuous_domain(f, symbol, domain):
+def continuous_domain(f, symbol, domain, continuous=True):
     """
     Returns the domain on which the function expression f is continuous.
 
@@ -46,6 +46,10 @@ def continuous_domain(f, symbol, domain):
         The variable for which the intervals are to be determined.
     domain : :py:class:`~.Set`
         The domain over which the continuity of the symbol has to be checked.
+    continuous : bool, optional
+        If ``True`` (the default), return the subset where ``f`` is continuous.
+        If ``False``, return the domain where ``f`` is defined, including
+        points where it has a defined discontinuity.
 
     Examples
     ========
@@ -138,7 +142,7 @@ def continuous_domain(f, symbol, domain):
             cont_domain = Intersection(constraint_set, cont_domain)
         # XXX: the discontinuities below could be factored out in
         # a new "discontinuities()".
-        elif atom.func == acot:
+        elif continuous and atom.func == acot:
             from sympy.solvers.solveset import solveset_real
             # Sympy's acot() has a step discontinuity at 0. Since it's
             # neither an essential singularity nor a pole, singularities()
@@ -147,7 +151,7 @@ def continuous_domain(f, symbol, domain):
             cont_domain -= solveset_real(atom.args[0], symbol)
             # Note that the above may introduce spurious discontinuities, e.g.
             # for abs(acot(x)) at 0.
-        elif atom.func == frac:
+        elif continuous and atom.func == frac:
             from sympy.solvers.solveset import solveset_real
             r = function_range(atom.args[0], symbol, domain)
             r = Intersection(r, S.Integers)
@@ -249,6 +253,7 @@ def function_range(f, symbol, domain):
                     domain = Interval(0, period)
 
     intervals = continuous_domain(f, symbol, domain)
+    definition_domain = continuous_domain(f, symbol, domain, continuous=False)
     range_int = S.EmptySet
     if isinstance(intervals,(Interval, FiniteSet)):
         interval_iter = (intervals,)
@@ -304,7 +309,7 @@ def function_range(f, symbol, domain):
         else:
             raise NotImplementedError("Unable to find range for the given domain.")
 
-    excluded = domain - intervals
+    excluded = definition_domain - intervals
     if isinstance(excluded, FiniteSet):
         for pt in excluded:
             try:

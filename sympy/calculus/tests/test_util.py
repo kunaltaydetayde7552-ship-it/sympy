@@ -70,6 +70,16 @@ def test_function_range():
         sin(x)/2, x, S.Naturals))
 
 
+def test_function_range_defined_discontinuities():
+    f = log(x) + acot(x - 1)
+    assert function_range(f, x, Interval(-1, 1)) == Union(
+        FiniteSet(pi/2), Interval.open(-oo, -pi/2))
+
+    f = sqrt(x) + acot(sqrt(x))
+    assert function_range(f, x, Interval(-1, 1)) == Interval(
+        pi/2, 1 + pi/4)
+
+
 @slow
 def test_function_range1():
     assert function_range(tan(x)**2 + tan(3*x)**2 + 1, x, S.Reals) == Interval(1,oo)
