@@ -4,11 +4,13 @@ from sympy.core.function import (Function, expand)
 from sympy.core.numbers import (I, Rational, nan, oo, pi)
 from sympy.core.singleton import S
 from sympy.core.symbol import (Symbol, symbols)
+from sympy.calculus.accumulationbounds import AccumBounds
 from sympy.functions.combinatorial.factorials import factorial
 from sympy.functions.elementary.complexes import (conjugate, transpose)
 from sympy.functions.elementary.exponential import (exp, log)
+from sympy.functions.elementary.integers import floor
 from sympy.functions.elementary.miscellaneous import sqrt
-from sympy.functions.elementary.trigonometric import (cos, sin)
+from sympy.functions.elementary.trigonometric import (cos, sin, tan)
 from sympy.integrals.integrals import Integral
 from sympy.series.order import O, Order
 from sympy.core.expr import unchanged
@@ -510,3 +512,15 @@ def test_issue_29832():
     assert ((1 + O((x + 4)**2, (x, -4))) * (x + 4)).expand() == 4 + x + O((x + 4)**3, (x, -4))
     assert ((1 + O((x - 5)**3, (x, 5))) * (x + 2)).expand() == 2 + x + O((x - 5)**3, (x, 5))
     assert ((1 + O((x - 5)**2, (x, 5))) * (x - 5)**3).expand() == ((x - 5)**3).expand() + O((x - 5)**5, (x, 5))
+
+
+def test_issue_31933():
+    assert O(1, (x, oo)).contains(tan(x)) is None
+    assert O(tan(x), (x, oo)) == O(AccumBounds(-oo, oo), (x, oo))
+    assert tan(x) in (tan(x) + O(1, (x, oo))).args
+
+    n = Symbol('n', positive=True)
+    expr = 1/(1 + floor(sqrt(n)) - sqrt(n))
+    assert O(1, (n, oo)).contains(expr) is None
+
+    assert O(exp(x)*sin(x), (x, oo)).contains(exp(x)) is None

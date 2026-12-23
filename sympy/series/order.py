@@ -132,6 +132,14 @@ class Order(Expr):
     def __new__(cls, expr, *args, **kwargs):
         expr = sympify(expr)
 
+        # Import locally to avoid a circular import with AccumBounds.
+        from sympy.calculus.accumulationbounds import AccumBounds
+
+        def is_unbounded_accum_bounds(expr):
+            return (isinstance(expr, AccumBounds) and
+                    (expr.min.is_infinite is True or
+                     expr.max.is_infinite is True))
+
         if not args:
             if expr.is_Order:
                 variables = expr.variables
@@ -266,13 +274,13 @@ class Order(Expr):
                     # symbol with the assumptions zero=True.
                     if expr.is_zero:
                         expr = S.Zero
-                    else:
+                    elif not is_unbounded_accum_bounds(expr):
                         expr = expr.as_independent(*args, as_Add=False)[1]
 
                     expr = expand_power_base(expr)
                     expr = expand_log(expr)
 
-                    if len(args) == 1:
+                    if len(args) == 1 and not is_unbounded_accum_bounds(expr):
                         # The definition of O(f(x)) symbol explicitly stated that
                         # the argument of f(x) is irrelevant.  That's why we can
                         # combine some power exponents (only "on top" of the
@@ -305,7 +313,8 @@ class Order(Expr):
         if expr.is_Order:
             expr = expr.expr
 
-        if not expr.has(*variables) and not expr.is_zero:
+        if (not expr.has(*variables) and not expr.is_zero and
+                not is_unbounded_accum_bounds(expr)):
             expr = S.One
 
         # create Order instance:
@@ -428,7 +437,14 @@ class Order(Expr):
                 from sympy.series.limits import Limit
                 l = Limit(ratio, s, point).doit(heuristics=False)
                 if not isinstance(l, Limit):
-                    l = l != 0
+                    from sympy.calculus.accumulationbounds import AccumBounds
+                    if isinstance(l, AccumBounds):
+                        try:
+                            l = None if S.Zero in l else l != 0
+                        except TypeError:
+                            l = None
+                    else:
+                        l = l != 0
                 else:
                     l = None
                 if r is None:
